@@ -19,35 +19,58 @@
             android:id="@+id/txtStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Checking Root, USB Wi-Fi &amp; Bluetooth..."
+            android:text="Checking Root &amp; USB Host..."
             android:textSize="15sp"
             android:textStyle="bold"
             android:paddingBottom="8dp" />
 
-        <!-- USB Driver & Hardware Detection Row -->
+        <!-- Row 1: Folder Picker & User-Space Driver Start -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginBottom="8dp">
+            android:layout_marginBottom="6dp">
 
             <Button
-                android:id="@+id/btnLoadDrivers"
+                android:id="@+id/btnPickFolder"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Load USB Drivers" />
+                android:text="Pick Driver Folder" />
+
+            <Button
+                android:id="@+id/btnStartUserSpace"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="Start USB User-Space" />
+        </LinearLayout>
+
+        <!-- Row 2: Check USB OTG & Kernel Module Load -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="6dp">
 
             <Button
                 android:id="@+id/btnCheckUsb"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:text="Detect USB OTG" />
+
+            <Button
+                android:id="@+id/btnLoadDrivers"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:layout_marginStart="8dp"
-                android:text="Check USB OTG" />
+                android:text="Load .ko (Custom)" />
         </LinearLayout>
 
-        <!-- USB Bluetooth Control Row -->
+        <!-- Row 3: USB Bluetooth Control -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -70,7 +93,7 @@
                 android:text="Scan BT Devices" />
         </LinearLayout>
 
-        <!-- Scan & Disconnect Wi-Fi -->
+        <!-- Row 4: Scan & Disconnect Wi-Fi -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
