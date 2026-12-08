@@ -54,7 +54,11 @@ public class MainActivity extends AppCompatActivity {
                 if (uri != null) {
                     String realPath = resolveTreeUriToPath(uri);
                     prefs.edit().putString("driver_folder_path", realPath).apply();
-                    txtLog.setText("Driver Folder Saved:\n" + realPath + "\n\nNow tap 'Start USB User-Space' (for Stock Kernel) or 'Load .ko (Custom)'.");
+                    txtLog.setText("Loading .ko modules from:\n" + realPath + "...");
+                    executor.execute(() -> {
+                        String res = RootWifiManager.loadDriversFromFolder(realPath);
+                        runOnUiThread(() -> txtLog.setText(res));
+                    });
                 }
             });
 
@@ -107,6 +111,8 @@ public class MainActivity extends AppCompatActivity {
         Button btnResetEngine = findViewById(R.id.btnResetEngine);
         Button btnDumpLogs = findViewById(R.id.btnDumpLogs);
 
+        btnPickFolder.setText("Auto-Fetch Drivers");
+
         chkAutoConnect.setChecked(prefs.getBoolean("auto_connect", false));
         chkAutoConnect.setOnCheckedChangeListener((b, checked) ->
                 prefs.edit().putBoolean("auto_connect", checked).apply());
@@ -158,11 +164,22 @@ public class MainActivity extends AppCompatActivity {
             if (!sel.equals("Select Saved Network...")) deleteSavedNetwork(sel);
         });
 
-        btnPickFolder.setOnClickListener(v -> folderPickerLauncher.launch(null));
+        // Auto-Fetch Open-Source Firmware & Drivers from Kernel.org
+        btnPickFolder.setOnClickListener(v -> {
+            txtStatus.setText("Fetching Open-Source Drivers...");
+            txtLog.setText("Connecting to git.kernel.org open-source firmware repo...");
+            executor.execute(() -> {
+                String res = UsbUserSpaceManager.autoFetchAndSetupDrivers(this);
+                runOnUiThread(() -> {
+                    txtLog.setText(res);
+                    txtStatus.setText("Auto-Fetch Complete");
+                });
+            });
+        });
 
         btnStartUserSpace.setOnClickListener(v -> {
             String folder = prefs.getString("driver_folder_path", "");
-            txtLog.setText("Initializing User-Space USB Drivers...");
+            txtLog.setText("Starting User-Space USB Mode...");
             executor.execute(() -> {
                 String res = UsbUserSpaceManager.runUserSpaceDrivers(this, folder);
                 runOnUiThread(() -> txtLog.setText(res));
@@ -177,13 +194,7 @@ public class MainActivity extends AppCompatActivity {
             });
         });
 
-        btnLoadDrivers.setOnClickListener(v -> {
-            String folder = prefs.getString("driver_folder_path", "");
-            executor.execute(() -> {
-                String res = RootWifiManager.loadDriversFromFolder(folder);
-                runOnUiThread(() -> txtLog.setText(res));
-            });
-        });
+        btnLoadDrivers.setOnClickListener(v -> folderPickerLauncher.launch(null));
 
         btnUsbBtOn.setOnClickListener(v -> executor.execute(() -> {
             String res = RootWifiManager.enableUsbBluetooth();
