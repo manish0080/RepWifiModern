@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootScrollView"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="14dp">
+    android:fitsSystemWindows="true"
+    android:clipToPadding="false"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="24dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -13,12 +19,58 @@
             android:id="@+id/txtStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Checking Root &amp; Interface..."
-            android:textSize="16sp"
+            android:text="Checking Root, USB Wi-Fi &amp; Bluetooth..."
+            android:textSize="15sp"
             android:textStyle="bold"
-            android:paddingBottom="10dp" />
+            android:paddingBottom="8dp" />
 
-        <!-- Scan & Disconnect -->
+        <!-- USB Driver & Hardware Detection Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="8dp">
+
+            <Button
+                android:id="@+id/btnLoadDrivers"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Load USB Drivers" />
+
+            <Button
+                android:id="@+id/btnCheckUsb"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="Check USB OTG" />
+        </LinearLayout>
+
+        <!-- USB Bluetooth Control Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="10dp">
+
+            <Button
+                android:id="@+id/btnUsbBtOn"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="USB BT ON (hci1)" />
+
+            <Button
+                android:id="@+id/btnUsbBtScan"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:text="Scan BT Devices" />
+        </LinearLayout>
+
+        <!-- Scan & Disconnect Wi-Fi -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -52,7 +104,6 @@
             android:layout_width="match_parent"
             android:layout_height="46dp" />
 
-        <!-- Saved Networks Section -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -78,7 +129,6 @@
                 android:text="Delete" />
         </LinearLayout>
 
-        <!-- SSID & Password -->
         <EditText
             android:id="@+id/editSsid"
             android:layout_width="match_parent"
@@ -106,7 +156,6 @@
             android:layout_height="wrap_content"
             android:text="Hidden Network" />
 
-        <!-- Static IP Settings -->
         <CheckBox
             android:id="@+id/chkStaticIp"
             android:layout_width="wrap_content"
@@ -147,7 +196,6 @@
                 android:text="169.239.202.202" />
         </LinearLayout>
 
-        <!-- OpenVPN Profile Integration -->
         <EditText
             android:id="@+id/editVpnProfile"
             android:layout_width="match_parent"
@@ -155,14 +203,12 @@
             android:hint="OpenVPN Profile Name (Optional - auto launch)"
             android:layout_marginTop="6dp" />
 
-        <!-- Auto Connect & Boot -->
         <CheckBox
             android:id="@+id/chkAutoConnect"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Enable Auto-Connect &amp; Start at Boot" />
 
-        <!-- Connect & Save Button -->
         <Button
             android:id="@+id/btnConnect"
             android:layout_width="match_parent"
@@ -170,7 +216,6 @@
             android:text="Save &amp; Connect"
             android:layout_marginTop="10dp" />
 
-        <!-- Tools: Reset Engine & Dump Logs -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -182,7 +227,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Reset Wi-Fi Engine" />
+                android:text="Reset Engine" />
 
             <Button
                 android:id="@+id/btnDumpLogs"
