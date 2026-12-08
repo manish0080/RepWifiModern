@@ -54,11 +54,7 @@ public class MainActivity extends AppCompatActivity {
                 if (uri != null) {
                     String realPath = resolveTreeUriToPath(uri);
                     prefs.edit().putString("driver_folder_path", realPath).apply();
-                    txtLog.setText("Loading .ko modules from:\n" + realPath + "...");
-                    executor.execute(() -> {
-                        String res = RootWifiManager.loadDriversFromFolder(realPath);
-                        runOnUiThread(() -> txtLog.setText(res));
-                    });
+                    txtLog.setText("✅ Selected Folder:\n" + realPath + "\n\nAb 'Auto-Fetch & Save' (ya 'Load .ko') par tap karein!");
                 }
             });
 
@@ -111,7 +107,9 @@ public class MainActivity extends AppCompatActivity {
         Button btnResetEngine = findViewById(R.id.btnResetEngine);
         Button btnDumpLogs = findViewById(R.id.btnDumpLogs);
 
-        btnPickFolder.setText("Auto-Fetch Drivers");
+        // Rename buttons clearly for the 2-step workflow
+        btnPickFolder.setText("1. Select Folder");
+        btnStartUserSpace.setText("2. Auto-Fetch & Run");
 
         chkAutoConnect.setChecked(prefs.getBoolean("auto_connect", false));
         chkAutoConnect.setOnCheckedChangeListener((b, checked) ->
@@ -164,25 +162,21 @@ public class MainActivity extends AppCompatActivity {
             if (!sel.equals("Select Saved Network...")) deleteSavedNetwork(sel);
         });
 
-        // Auto-Fetch Open-Source Firmware & Drivers from Kernel.org
-        btnPickFolder.setOnClickListener(v -> {
-            txtStatus.setText("Fetching Open-Source Drivers...");
-            txtLog.setText("Connecting to git.kernel.org open-source firmware repo...");
-            executor.execute(() -> {
-                String res = UsbUserSpaceManager.autoFetchAndSetupDrivers(this);
-                runOnUiThread(() -> {
-                    txtLog.setText(res);
-                    txtStatus.setText("Auto-Fetch Complete");
-                });
-            });
-        });
+        // Step 1: Select any folder on phone
+        btnPickFolder.setOnClickListener(v -> folderPickerLauncher.launch(null));
 
+        // Step 2: Download drivers into that folder, run user-space, or show full diagnostic guide
         btnStartUserSpace.setOnClickListener(v -> {
             String folder = prefs.getString("driver_folder_path", "");
-            txtLog.setText("Starting User-Space USB Mode...");
+            txtStatus.setText("Fetching & Initializing...");
+            txtLog.setText("Checking USB adapter and fetching open-source drivers into your folder...");
             executor.execute(() -> {
-                String res = UsbUserSpaceManager.runUserSpaceDrivers(this, folder);
-                runOnUiThread(() -> txtLog.setText(res));
+                String fetchRes = UsbUserSpaceManager.autoFetchAndSetupDrivers(this, folder);
+                String runRes = UsbUserSpaceManager.runUserSpaceDrivers(this, folder);
+                runOnUiThread(() -> {
+                    txtLog.setText(fetchRes + "\n" + runRes);
+                    txtStatus.setText("Diagnostic & Setup Complete");
+                });
             });
         });
 
@@ -194,7 +188,18 @@ public class MainActivity extends AppCompatActivity {
             });
         });
 
-        btnLoadDrivers.setOnClickListener(v -> folderPickerLauncher.launch(null));
+        btnLoadDrivers.setOnClickListener(v -> {
+            String folder = prefs.getString("driver_folder_path", "");
+            if (folder.isEmpty()) {
+                Toast.makeText(this, "Pehle '1. Select Folder' se folder chunein!", Toast.LENGTH_SHORT).show();
+                folderPickerLauncher.launch(null);
+            } else {
+                executor.execute(() -> {
+                    String res = RootWifiManager.loadDriversFromFolder(folder);
+                    runOnUiThread(() -> txtLog.setText(res));
+                });
+            }
+        });
 
         btnUsbBtOn.setOnClickListener(v -> executor.execute(() -> {
             String res = RootWifiManager.enableUsbBluetooth();
