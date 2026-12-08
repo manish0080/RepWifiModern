@@ -1,7 +1,10 @@
 package com.manishtomar.repwifimodern;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.text.InputType;
 import android.view.View;
 import android.widget.AdapterView;
@@ -14,6 +17,8 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -45,12 +50,25 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> scannedAdapter, savedAdapter;
     private SharedPreferences prefs;
 
+    // Native Folder Picker Launcher
+    private final ActivityResultLauncher<Uri> folderPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), uri -> {
+                if (uri != null) {
+                    String realPath = resolveTreeUriToPath(uri);
+                    prefs.edit().putString("driver_folder_path", realPath).apply();
+                    txtLog.setText("Loading drivers from:\n" + realPath + "...");
+                    executor.execute(() -> {
+                        String res = RootWifiManager.loadDriversFromFolder(realPath);
+                        runOnUiThread(() -> txtLog.setText(res));
+                    });
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // Fix Status Bar & Navigation Bar Overlap on Android 15/16
         ScrollView rootView = findViewById(R.id.rootScrollView);
         ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -144,10 +162,8 @@ public class MainActivity extends AppCompatActivity {
             if (!sel.equals("Select Saved Network...")) deleteSavedNetwork(sel);
         });
 
-        btnLoadDrivers.setOnClickListener(v -> executor.execute(() -> {
-            String res = RootWifiManager.loadCustomDrivers();
-            runOnUiThread(() -> txtLog.setText(res));
-        }));
+        // Open Folder Picker directly on tap
+        btnLoadDrivers.setOnClickListener(v -> folderPickerLauncher.launch(null));
 
         btnCheckUsb.setOnClickListener(v -> executor.execute(() -> {
             String res = RootWifiManager.checkUsbHardware();
@@ -183,6 +199,24 @@ public class MainActivity extends AppCompatActivity {
         });
 
         checkInitialStatus();
+    }
+
+    private String resolveTreeUriToPath(Uri treeUri) {
+        String path = treeUri.getPath();
+        if (path == null) return "";
+        // Example path: /tree/primary:Download/MyDrivers
+        if (path.contains(":")) {
+            String[] split = path.split(":", 2);
+            String storageId = split[0];
+            String subPath = split[1];
+            if (storageId.endsWith("primary")) {
+                return Environment.getExternalStorageDirectory().getAbsolutePath() + "/" + subPath;
+            } else {
+                String uuid = storageId.substring(storageId.lastIndexOf('/') + 1);
+                return "/storage/" + uuid + "/" + subPath;
+            }
+        }
+        return path;
     }
 
     private void refreshSavedSpinner() {
