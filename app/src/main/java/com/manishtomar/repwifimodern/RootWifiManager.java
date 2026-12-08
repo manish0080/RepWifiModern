@@ -6,6 +6,7 @@ import com.topjohnwu.superuser.Shell;
 import java.io.File;
 import java.io.FileWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class RootWifiManager {
@@ -35,23 +36,42 @@ public class RootWifiManager {
         return sb.toString();
     }
 
-    public static String loadCustomDrivers() {
-        StringBuilder sb = new StringBuilder();
-        File driverDir = new File("/sdcard/RepWifiDrivers");
-        if (!driverDir.exists()) {
-            driverDir.mkdirs();
-            return "Created folder: /sdcard/RepWifiDrivers/\nPut your kernel .ko driver files (e.g. rt2800usb.ko, btusb.ko) inside it and tap again.";
+    public static String loadDriversFromFolder(String folderPath) {
+        if (folderPath == null || folderPath.trim().isEmpty()) {
+            return "No folder selected. Tap 'Load USB Drivers' to pick a folder.";
         }
 
-        File[] files = driverDir.listFiles((dir, name) -> name.endsWith(".ko"));
+        File driverDir = new File(folderPath);
+        if (!driverDir.exists() || !driverDir.isDirectory()) {
+            return "Folder not accessible: " + folderPath;
+        }
+
+        File[] files = driverDir.listFiles((dir, name) -> name.toLowerCase().endsWith(".ko"));
         if (files == null || files.length == 0) {
-            return "No .ko files found in /sdcard/RepWifiDrivers/";
+            return "Folder: " + folderPath + "\nNo .ko driver files found inside this folder.";
         }
 
+        // Core dependencies (cfg80211, mac80211) ko pehle load karne ke liye sort karein
+        Arrays.sort(files, (a, b) -> {
+            String n1 = a.getName().toLowerCase();
+            String n2 = b.getName().toLowerCase();
+            if (n1.contains("cfg80211")) return -1;
+            if (n2.contains("cfg80211")) return 1;
+            if (n1.contains("mac80211")) return -1;
+            if (n2.contains("mac80211")) return 1;
+            return n1.compareTo(n2);
+        });
+
+        StringBuilder sb = new StringBuilder("Selected Folder:\n" + folderPath + "\n\n");
         for (File ko : files) {
-            Shell.Result res = Shell.cmd("insmod \"" + ko.getAbsolutePath() + "\"").exec();
-            sb.append(ko.getName()).append(": ")
-              .append(res.isSuccess() ? "Loaded OK" : "Failed (Kernel mismatch)").append("\n");
+            Shell.Result res = Shell.cmd("insmod \"" + ko.getAbsolutePath() + "\" 2>&1").exec();
+            sb.append(ko.getName()).append(" -> ");
+            if (res.isSuccess()) {
+                sb.append("Loaded OK\n");
+            } else {
+                String err = res.getOut().isEmpty() ? "Failed" : res.getOut().get(0);
+                sb.append("Error: ").append(err).append("\n");
+            }
         }
         return sb.toString();
     }
