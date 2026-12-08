@@ -10,10 +10,14 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.topjohnwu.superuser.Shell;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -46,6 +50,19 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        // Fix Status Bar & Navigation Bar Overlap on Android 15/16
+        ScrollView rootView = findViewById(R.id.rootScrollView);
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(
+                systemBars.left + 32,
+                systemBars.top + 24,
+                systemBars.right + 32,
+                systemBars.bottom + 32
+            );
+            return insets;
+        });
+
         prefs = getSharedPreferences("RepWifiPrefs", MODE_PRIVATE);
 
         txtStatus = findViewById(R.id.txtStatus);
@@ -65,6 +82,10 @@ public class MainActivity extends AppCompatActivity {
         chkAutoConnect = findViewById(R.id.chkAutoConnect);
         layoutStaticIp = findViewById(R.id.layoutStaticIp);
 
+        Button btnLoadDrivers = findViewById(R.id.btnLoadDrivers);
+        Button btnCheckUsb = findViewById(R.id.btnCheckUsb);
+        Button btnUsbBtOn = findViewById(R.id.btnUsbBtOn);
+        Button btnUsbBtScan = findViewById(R.id.btnUsbBtScan);
         Button btnScan = findViewById(R.id.btnScan);
         Button btnDisconnect = findViewById(R.id.btnDisconnect);
         Button btnDeleteSaved = findViewById(R.id.btnDeleteSaved);
@@ -88,7 +109,6 @@ public class MainActivity extends AppCompatActivity {
         chkStaticIp.setOnCheckedChangeListener((b, checked) ->
                 layoutStaticIp.setVisibility(checked ? View.VISIBLE : View.GONE));
 
-        // Scanned Spinner Setup
         scannedList.add("Tap 'Scan Wi-Fi'...");
         scannedAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, scannedList);
         spinnerScanned.setAdapter(scannedAdapter);
@@ -104,7 +124,6 @@ public class MainActivity extends AppCompatActivity {
             public void onNothingSelected(AdapterView<?> p) {}
         });
 
-        // Saved Spinner Setup
         savedAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, savedList);
         spinnerSaved.setAdapter(savedAdapter);
         refreshSavedSpinner();
@@ -122,9 +141,36 @@ public class MainActivity extends AppCompatActivity {
 
         btnDeleteSaved.setOnClickListener(v -> {
             String sel = spinnerSaved.getSelectedItem().toString();
-            if (!sel.equals("Select Saved Network...")) {
-                deleteSavedNetwork(sel);
-            }
+            if (!sel.equals("Select Saved Network...")) deleteSavedNetwork(sel);
+        });
+
+        btnLoadDrivers.setOnClickListener(v -> executor.execute(() -> {
+            String res = RootWifiManager.loadCustomDrivers();
+            runOnUiThread(() -> txtLog.setText(res));
+        }));
+
+        btnCheckUsb.setOnClickListener(v -> executor.execute(() -> {
+            String res = RootWifiManager.checkUsbHardware();
+            runOnUiThread(() -> txtLog.setText(res));
+        }));
+
+        btnUsbBtOn.setOnClickListener(v -> executor.execute(() -> {
+            String res = RootWifiManager.enableUsbBluetooth();
+            runOnUiThread(() -> {
+                txtLog.setText(res);
+                txtStatus.setText("USB Bluetooth Command Executed");
+            });
+        }));
+
+        btnUsbBtScan.setOnClickListener(v -> {
+            txtStatus.setText("Scanning USB Bluetooth...");
+            executor.execute(() -> {
+                String res = RootWifiManager.scanUsbBluetooth();
+                runOnUiThread(() -> {
+                    txtLog.setText(res);
+                    txtStatus.setText("BT Scan Complete");
+                });
+            });
         });
 
         btnScan.setOnClickListener(v -> runScan());
@@ -145,9 +191,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             JSONObject root = new JSONObject(prefs.getString("saved_networks", "{}"));
             Iterator<String> keys = root.keys();
-            while (keys.hasNext()) {
-                savedList.add(keys.next());
-            }
+            while (keys.hasNext()) savedList.add(keys.next());
         } catch (Exception ignored) {}
         savedAdapter.notifyDataSetChanged();
     }
@@ -209,9 +253,9 @@ public class MainActivity extends AppCompatActivity {
             String iface = root ? RootWifiManager.getActiveInterface() : "N/A";
             runOnUiThread(() -> {
                 if (!root) {
-                    txtStatus.setText("Root Access Denied! Grant Root in Magisk/KernelSU.");
+                    txtStatus.setText("Non-Rooted Mode (Install on Rooted phone for USB Control)");
                 } else {
-                    txtStatus.setText("Interface: " + iface + " | IP: " + ip);
+                    txtStatus.setText("Root OK | Interface: " + iface + " | IP: " + ip);
                 }
             });
         });
@@ -223,11 +267,8 @@ public class MainActivity extends AppCompatActivity {
             List<String> results = RootWifiManager.scanNetworks();
             runOnUiThread(() -> {
                 scannedList.clear();
-                if (results.isEmpty()) {
-                    scannedList.add("No networks found");
-                } else {
-                    scannedList.addAll(results);
-                }
+                if (results.isEmpty()) scannedList.add("No networks found");
+                else scannedList.addAll(results);
                 scannedAdapter.notifyDataSetChanged();
                 txtStatus.setText("Scan Complete (" + results.size() + " found)");
             });
@@ -271,7 +312,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void runResetEngine() {
-        txtStatus.setText("Resetting Wi-Fi Engine...");
+        txtStatus.setText("Resetting Wi-Fi & BT Engine...");
         executor.execute(() -> {
             RootWifiManager.resetEngine();
             runOnUiThread(() -> txtStatus.setText("Engine Reset Complete"));
