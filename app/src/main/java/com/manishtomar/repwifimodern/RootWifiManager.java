@@ -14,6 +14,73 @@ public class RootWifiManager {
         return Shell.getShell().isRoot();
     }
 
+    public static String checkUsbHardware() {
+        StringBuilder sb = new StringBuilder();
+        Shell.Result lsusb = Shell.cmd("lsusb").exec();
+        sb.append("=== USB OTG Devices ===\n");
+        if (lsusb.isSuccess() && !lsusb.getOut().isEmpty()) {
+            for (String line : lsusb.getOut()) sb.append(line).append("\n");
+        } else {
+            sb.append("No lsusb output / No OTG device\n");
+        }
+
+        Shell.Result wlan = Shell.cmd("ip link show | grep -E 'wlan[0-9]+'").exec();
+        sb.append("\n=== Wi-Fi Interfaces ===\n");
+        for (String line : wlan.getOut()) sb.append(line.trim()).append("\n");
+
+        Shell.Result bt = Shell.cmd("hciconfig -a 2>/dev/null || ls /sys/class/bluetooth/").exec();
+        sb.append("\n=== Bluetooth Interfaces ===\n");
+        for (String line : bt.getOut()) sb.append(line.trim()).append("\n");
+
+        return sb.toString();
+    }
+
+    public static String loadCustomDrivers() {
+        StringBuilder sb = new StringBuilder();
+        File driverDir = new File("/sdcard/RepWifiDrivers");
+        if (!driverDir.exists()) {
+            driverDir.mkdirs();
+            return "Created folder: /sdcard/RepWifiDrivers/\nPut your kernel .ko driver files (e.g. rt2800usb.ko, btusb.ko) inside it and tap again.";
+        }
+
+        File[] files = driverDir.listFiles((dir, name) -> name.endsWith(".ko"));
+        if (files == null || files.length == 0) {
+            return "No .ko files found in /sdcard/RepWifiDrivers/";
+        }
+
+        for (File ko : files) {
+            Shell.Result res = Shell.cmd("insmod \"" + ko.getAbsolutePath() + "\"").exec();
+            sb.append(ko.getName()).append(": ")
+              .append(res.isSuccess() ? "Loaded OK" : "Failed (Kernel mismatch)").append("\n");
+        }
+        return sb.toString();
+    }
+
+    public static String enableUsbBluetooth() {
+        StringBuilder sb = new StringBuilder();
+        Shell.cmd("modprobe btusb 2>/dev/null").exec();
+        Shell.Result hci1 = Shell.cmd("hciconfig hci1 up 2>&1").exec();
+        if (hci1.isSuccess()) {
+            sb.append("USB Bluetooth (hci1) is UP and Active!\n");
+        } else {
+            Shell.Result hci0 = Shell.cmd("hciconfig hci0 up 2>&1").exec();
+            sb.append("hci1 not found. hci0 status: ").append(hci0.isSuccess() ? "UP" : "Failed").append("\n");
+        }
+        Shell.cmd("cmd bluetooth_manager enable").exec();
+        return sb.toString();
+    }
+
+    public static String scanUsbBluetooth() {
+        StringBuilder sb = new StringBuilder("Scanning Bluetooth (5 sec)...\n");
+        Shell.Result scan = Shell.cmd("timeout 5 hcitool -i hci1 scan 2>/dev/null || timeout 5 hcitool scan 2>/dev/null").exec();
+        if (scan.isSuccess() && !scan.getOut().isEmpty()) {
+            for (String line : scan.getOut()) sb.append(line).append("\n");
+        } else {
+            sb.append("No external BT devices found or hcitool missing in ROM.\n");
+        }
+        return sb.toString();
+    }
+
     public static String getActiveInterface() {
         Shell.Result res = Shell.cmd("ip link show | grep -E 'wlan[0-9]+' | awk -F: '{print $2}' | tr -d ' '").exec();
         if (res.isSuccess() && !res.getOut().isEmpty()) {
@@ -27,19 +94,31 @@ public class RootWifiManager {
 
     public static List<String> scanNetworks() {
         List<String> ssids = new ArrayList<>();
-        Shell.cmd("cmd wifi set-wifi-enabled enabled").exec();
-        Shell.cmd("cmd wifi start-scan").exec();
-        try { Thread.sleep(2500); } catch (InterruptedException ignored) {}
+        String iface = getActiveInterface();
 
-        Shell.Result res = Shell.cmd("cmd wifi list-scan-results").exec();
-        if (res.isSuccess()) {
-            for (String line : res.getOut()) {
-                if (line.trim().isEmpty() || line.startsWith("BSSID")) continue;
-                String[] parts = line.trim().split("\\s{2,}");
-                if (parts.length >= 5) {
-                    String ssid = parts[4].trim();
-                    if (!ssid.isEmpty() && !ssids.contains(ssid)) {
-                        ssids.add(ssid);
+        if (iface.equals("wlan1")) {
+            Shell.cmd("ip link set wlan1 up").exec();
+            Shell.Result iwRes = Shell.cmd("iw dev wlan1 scan | grep 'SSID:' | sed 's/.*SSID: //'").exec();
+            if (iwRes.isSuccess()) {
+                for (String s : iwRes.getOut()) {
+                    if (!s.trim().isEmpty() && !ssids.contains(s.trim())) ssids.add(s.trim());
+                }
+            }
+        }
+
+        if (ssids.isEmpty()) {
+            Shell.cmd("cmd wifi set-wifi-enabled enabled").exec();
+            Shell.cmd("cmd wifi start-scan").exec();
+            try { Thread.sleep(2500); } catch (InterruptedException ignored) {}
+
+            Shell.Result res = Shell.cmd("cmd wifi list-scan-results").exec();
+            if (res.isSuccess()) {
+                for (String line : res.getOut()) {
+                    if (line.trim().isEmpty() || line.startsWith("BSSID")) continue;
+                    String[] parts = line.trim().split("\\s{2,}");
+                    if (parts.length >= 5) {
+                        String ssid = parts[4].trim();
+                        if (!ssid.isEmpty() && !ssids.contains(ssid)) ssids.add(ssid);
                     }
                 }
             }
@@ -52,16 +131,31 @@ public class RootWifiManager {
                                      String vpnProfile) {
         StringBuilder log = new StringBuilder();
         String iface = getActiveInterface();
-        log.append("Interface: ").append(iface).append("\n");
+        log.append("Using Interface: ").append(iface).append("\n");
 
-        String hiddenFlag = isHidden ? " -h" : "";
-        String security = password.isEmpty() ? "open" : "wpa2";
-        String cmd = password.isEmpty()
-                ? String.format("cmd wifi connect-network \"%s\" %s%s", ssid, security, hiddenFlag)
-                : String.format("cmd wifi connect-network \"%s\" %s \"%s\"%s", ssid, security, password, hiddenFlag);
+        if (iface.equals("wlan1")) {
+            Shell.cmd("ip link set wlan1 up").exec();
+            Shell.cmd("killall wpa_supplicant 2>/dev/null").exec();
+            String confPath = "/data/local/tmp/repwifi_wpa.conf";
+            String wpaConf = password.isEmpty()
+                    ? String.format("ctrl_interface=/data/misc/wifi/sockets\nnetwork={\n  ssid=\"%s\"\n  key_mgmt=NONE\n  scan_ssid=%d\n}\n", ssid, isHidden ? 1 : 0)
+                    : String.format("ctrl_interface=/data/misc/wifi/sockets\nnetwork={\n  ssid=\"%s\"\n  psk=\"%s\"\n  scan_ssid=%d\n}\n", ssid, password, isHidden ? 1 : 0);
 
-        Shell.Result connectRes = Shell.cmd(cmd).exec();
-        log.append("Connect CMD: ").append(connectRes.isSuccess() ? "Success" : "Failed").append("\n");
+            Shell.cmd("cat << 'EOF' > " + confPath + "\n" + wpaConf + "EOF").exec();
+            Shell.Result wpaRes = Shell.cmd("wpa_supplicant -B -i wlan1 -c " + confPath).exec();
+            log.append("USB wlan1 wpa_supplicant: ").append(wpaRes.isSuccess() ? "Started" : "Failed").append("\n");
+            if (!useStatic) {
+                Shell.cmd("dhclient wlan1 2>/dev/null || dhcpcd wlan1 2>/dev/null").exec();
+            }
+        } else {
+            String hiddenFlag = isHidden ? " -h" : "";
+            String security = password.isEmpty() ? "open" : "wpa2";
+            String cmd = password.isEmpty()
+                    ? String.format("cmd wifi connect-network \"%s\" %s%s", ssid, security, hiddenFlag)
+                    : String.format("cmd wifi connect-network \"%s\" %s \"%s\"%s", ssid, security, password, hiddenFlag);
+            Shell.Result connectRes = Shell.cmd(cmd).exec();
+            log.append("Internal Wi-Fi CMD: ").append(connectRes.isSuccess() ? "Success" : "Failed").append("\n");
+        }
 
         try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
 
@@ -72,21 +166,18 @@ public class RootWifiManager {
 
             if (!gateway.isEmpty()) {
                 Shell.cmd("ip route add default via " + gateway + " dev " + iface).exec();
-                log.append("Gateway: ").append(gateway).append("\n");
             }
             if (!dns1.isEmpty()) {
                 String dnsCmd = dns2.isEmpty()
                         ? String.format("ndc resolver setnetdns %s \"\" %s", iface, dns1)
                         : String.format("ndc resolver setnetdns %s \"\" %s %s", iface, dns1, dns2);
                 Shell.cmd(dnsCmd).exec();
-                log.append("DNS Set: ").append(dns1).append(" ").append(dns2).append("\n");
             }
         }
 
         if (vpnProfile != null && !vpnProfile.trim().isEmpty()) {
             boolean vpnStarted = launchOpenVpn(context, vpnProfile.trim());
-            log.append("OpenVPN (").append(vpnProfile).append("): ")
-               .append(vpnStarted ? "Launched" : "App not found").append("\n");
+            log.append("OpenVPN: ").append(vpnStarted ? "Launched" : "App not found").append("\n");
         }
 
         return log.toString();
@@ -115,13 +206,20 @@ public class RootWifiManager {
     }
 
     public static void disconnect() {
-        Shell.cmd("cmd wifi set-wifi-enabled disabled").exec();
-        try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
-        Shell.cmd("cmd wifi set-wifi-enabled enabled").exec();
+        String iface = getActiveInterface();
+        if (iface.equals("wlan1")) {
+            Shell.cmd("killall wpa_supplicant 2>/dev/null; ip link set wlan1 down").exec();
+        } else {
+            Shell.cmd("cmd wifi set-wifi-enabled disabled").exec();
+            try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
+            Shell.cmd("cmd wifi set-wifi-enabled enabled").exec();
+        }
     }
 
     public static void resetEngine() {
-        Shell.cmd("killall wpa_supplicant").exec();
+        Shell.cmd("killall wpa_supplicant 2>/dev/null").exec();
+        Shell.cmd("ip link set wlan1 down 2>/dev/null; ip link set wlan1 up 2>/dev/null").exec();
+        Shell.cmd("hciconfig hci1 reset 2>/dev/null").exec();
         Shell.cmd("cmd wifi set-wifi-enabled disabled").exec();
         try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
         Shell.cmd("cmd wifi set-wifi-enabled enabled").exec();
