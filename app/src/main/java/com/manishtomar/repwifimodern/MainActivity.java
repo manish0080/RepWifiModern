@@ -1,6 +1,5 @@
 package com.manishtomar.repwifimodern;
 
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
@@ -50,17 +49,12 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> scannedAdapter, savedAdapter;
     private SharedPreferences prefs;
 
-    // Native Folder Picker Launcher
     private final ActivityResultLauncher<Uri> folderPickerLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), uri -> {
                 if (uri != null) {
                     String realPath = resolveTreeUriToPath(uri);
                     prefs.edit().putString("driver_folder_path", realPath).apply();
-                    txtLog.setText("Loading drivers from:\n" + realPath + "...");
-                    executor.execute(() -> {
-                        String res = RootWifiManager.loadDriversFromFolder(realPath);
-                        runOnUiThread(() -> txtLog.setText(res));
-                    });
+                    txtLog.setText("Driver Folder Saved:\n" + realPath + "\n\nNow tap 'Start USB User-Space' (for Stock Kernel) or 'Load .ko (Custom)'.");
                 }
             });
 
@@ -100,8 +94,10 @@ public class MainActivity extends AppCompatActivity {
         chkAutoConnect = findViewById(R.id.chkAutoConnect);
         layoutStaticIp = findViewById(R.id.layoutStaticIp);
 
-        Button btnLoadDrivers = findViewById(R.id.btnLoadDrivers);
+        Button btnPickFolder = findViewById(R.id.btnPickFolder);
+        Button btnStartUserSpace = findViewById(R.id.btnStartUserSpace);
         Button btnCheckUsb = findViewById(R.id.btnCheckUsb);
+        Button btnLoadDrivers = findViewById(R.id.btnLoadDrivers);
         Button btnUsbBtOn = findViewById(R.id.btnUsbBtOn);
         Button btnUsbBtScan = findViewById(R.id.btnUsbBtScan);
         Button btnScan = findViewById(R.id.btnScan);
@@ -162,13 +158,32 @@ public class MainActivity extends AppCompatActivity {
             if (!sel.equals("Select Saved Network...")) deleteSavedNetwork(sel);
         });
 
-        // Open Folder Picker directly on tap
-        btnLoadDrivers.setOnClickListener(v -> folderPickerLauncher.launch(null));
+        btnPickFolder.setOnClickListener(v -> folderPickerLauncher.launch(null));
 
-        btnCheckUsb.setOnClickListener(v -> executor.execute(() -> {
-            String res = RootWifiManager.checkUsbHardware();
-            runOnUiThread(() -> txtLog.setText(res));
-        }));
+        btnStartUserSpace.setOnClickListener(v -> {
+            String folder = prefs.getString("driver_folder_path", "");
+            txtLog.setText("Initializing User-Space USB Drivers...");
+            executor.execute(() -> {
+                String res = UsbUserSpaceManager.runUserSpaceDrivers(this, folder);
+                runOnUiThread(() -> txtLog.setText(res));
+            });
+        });
+
+        btnCheckUsb.setOnClickListener(v -> {
+            String usbInfo = UsbUserSpaceManager.inspectAndPrepareUsb(this);
+            executor.execute(() -> {
+                String rootInfo = RootWifiManager.checkUsbHardware();
+                runOnUiThread(() -> txtLog.setText(usbInfo + "\n" + rootInfo));
+            });
+        });
+
+        btnLoadDrivers.setOnClickListener(v -> {
+            String folder = prefs.getString("driver_folder_path", "");
+            executor.execute(() -> {
+                String res = RootWifiManager.loadDriversFromFolder(folder);
+                runOnUiThread(() -> txtLog.setText(res));
+            });
+        });
 
         btnUsbBtOn.setOnClickListener(v -> executor.execute(() -> {
             String res = RootWifiManager.enableUsbBluetooth();
@@ -204,7 +219,6 @@ public class MainActivity extends AppCompatActivity {
     private String resolveTreeUriToPath(Uri treeUri) {
         String path = treeUri.getPath();
         if (path == null) return "";
-        // Example path: /tree/primary:Download/MyDrivers
         if (path.contains(":")) {
             String[] split = path.split(":", 2);
             String storageId = split[0];
